@@ -30,6 +30,9 @@ public class ContratsControl : UserControl
         cmbLocataire.DisplayMember = "Texte"; cmbLocataire.ValueMember = "Id";
         dtFin.Value = dtDebut.Value.AddYears(1);
 
+        // Quand on choisit un bien, on propose son loyer (nouveauté de l'étape 5)
+        cmbBien.SelectedIndexChanged += (s, e) => ProposerLoyer();
+
         var pnlForm = new Panel { Dock = DockStyle.Top, Height = 180 };
         Champ(pnlForm, "Bien", cmbBien, 10, 10, 220);
         Champ(pnlForm, "Locataire", cmbLocataire, 250, 10, 220);
@@ -96,6 +99,16 @@ public class ContratsControl : UserControl
             .ToList();
     }
 
+    // Propose le loyer de base du bien choisi (seulement quand on crée un nouveau contrat)
+    private void ProposerLoyer()
+    {
+        if (selectedId != null || cmbBien.SelectedItem is not Item it) return;
+
+        using var db = new AppDbContext();
+        var bien = db.Biens.Find(it.Id);
+        if (bien != null) numLoyer.Value = bien.LoyerBase;
+    }
+
     private void Charger()
     {
         using var db = new AppDbContext();
@@ -159,6 +172,13 @@ public class ContratsControl : UserControl
         using var db = new AppDbContext();
         var c = new Contrat();
         Remplir(c);
+
+        // Un bien ne peut pas avoir deux contrats sur la même période
+        bool chevauche = db.Contrats.Any(x => x.BienId == c.BienId
+                                           && x.DateDebut <= c.DateFin
+                                           && x.DateFin >= c.DateDebut);
+        if (chevauche) { Erreur("Ce bien a déjà un contrat sur cette période."); return; }
+
         db.Contrats.Add(c);
 
         // Le bien devient "Loué"
@@ -179,6 +199,12 @@ public class ContratsControl : UserControl
         var c = db.Contrats.Find(selectedId.Value);
         if (c == null) return;
         Remplir(c);
+
+        bool chevauche = db.Contrats.Any(x => x.Id != c.Id && x.BienId == c.BienId
+                                           && x.DateDebut <= c.DateFin
+                                           && x.DateFin >= c.DateDebut);
+        if (chevauche) { Erreur("Ce bien a déjà un contrat sur cette période."); return; }
+
         db.SaveChanges();
         Charger();
     }
@@ -196,8 +222,18 @@ public class ContratsControl : UserControl
         var c = db.Contrats.Find(selectedId.Value);
         if (c != null)
         {
+            int bienId = c.BienId;
             db.Contrats.Remove(c);
             db.SaveChanges();
+
+            // Si le bien n'a plus de contrat en cours, il redevient libre
+            bool encore = db.Contrats.Any(x => x.BienId == bienId && x.DateFin >= DateTime.Today);
+            var bien = db.Biens.Find(bienId);
+            if (bien != null && bien.Statut == StatutBien.Loue && !encore)
+            {
+                bien.Statut = StatutBien.Libre;
+                db.SaveChanges();
+            }
         }
         Vider();
         Charger();
@@ -220,5 +256,6 @@ public class ContratsControl : UserControl
         dtFin.Value = DateTime.Today.AddYears(1);
         numLoyer.Value = 0;
         numCaution.Value = 0;
+        ProposerLoyer();
     }
 }

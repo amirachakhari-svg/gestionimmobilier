@@ -11,6 +11,7 @@ public class MainForm : Form
 
         var onglets = new TabControl { Dock = DockStyle.Fill };
         onglets.TabPages.Add(CreerOnglet("Tableau de bord", new DashboardControl()));
+        onglets.TabPages.Add(CreerOnglet("Localisations", new LocalisationsControl()));
         onglets.TabPages.Add(CreerOnglet("Biens", new BiensControl()));
         onglets.TabPages.Add(CreerOnglet("Locataires", new LocatairesControl()));
         onglets.TabPages.Add(CreerOnglet("Contrats", new ContratsControl()));
